@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  PARTIALLY_APPROVED
+}
+
+model Department {
+  id        String          @id @default(cuid())
+  name      String          @unique
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  users     User[]
+  items     InventoryItem[]
+  requests  StockRequest[]
+}
+
+model User {
+  id               String        @id @default(cuid())
+  fullName         String
+  email            String        @unique
+  passwordHash     String
+  role             Role
+  active           Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  departmentId     String?
+  department       Department?   @relation(fields: [departmentId], references: [id])
+  createdRequests  StockRequest[] @relation("RequestCreatedBy")
+  reviewedRequests StockRequest[] @relation("RequestReviewedBy")
+  auditLogs        AuditLog[]
+}
+
+model InventoryItem {
+  id               String         @id @default(cuid())
+  name             String
+  unit             String
+  quantity         Int            @default(0)
+  lowStockThreshold Int           @default(10)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  departmentId     String
+  department       Department     @relation(fields: [departmentId], references: [id])
+  requestItems     StockRequestItem[]
+
+  @@unique([name, departmentId])
+}
+
+model StockRequest {
+  id            String            @id @default(cuid())
+  status        RequestStatus     @default(PENDING)
+  notes         String?
+  adminComment  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  departmentId  String
+  department    Department        @relation(fields: [departmentId], references: [id])
+  createdById   String
+  createdBy     User              @relation("RequestCreatedBy", fields: [createdById], references: [id])
+  reviewedById  String?
+  reviewedBy    User?             @relation("RequestReviewedBy", fields: [reviewedById], references: [id])
+  items         StockRequestItem[]
+}
+
+model StockRequestItem {
+  id               String        @id @default(cuid())
+  requestedQuantity Int
+  approvedQuantity Int?
+  stockRequestId   String
+  stockRequest     StockRequest  @relation(fields: [stockRequestId], references: [id], onDelete: Cascade)
+  inventoryItemId  String
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  action      String
+  entityType  String
+  entityId    String
+  description String
+  createdAt   DateTime @default(now())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+}
